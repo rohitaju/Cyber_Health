@@ -1,61 +1,98 @@
 import { useState } from 'react';
+import Layout from './components/Layout';
+import LandingPage from './pages/LandingPage';
+
+// Patient Components
+import PatientOverview from './components/patient/PatientOverview';
+import PatientRecords from './components/patient/PatientRecords';
+import PatientVault from './components/patient/PatientVault';
+import PatientAccess from './components/patient/PatientAccess';
+import PatientAnalytics from './components/patient/PatientAnalytics';
+import PatientAssistant from './components/patient/PatientAssistant';
+import PatientAppointments from './components/patient/PatientAppointments';
+import PatientFamilyHub from './components/patient/PatientFamilyHub';
+
 import NfcScanner from './NfcScanner';
-import DoctorDashboard from './DoctorDashboard';
+import OverviewTab from './components/dashboard/OverviewTab';
+import PatientsTab from './components/dashboard/PatientsTab';
+import AppointmentsTab from './components/dashboard/AppointmentsTab';
+import PrescribeTab from './components/dashboard/PrescribeTab';
+import ActivityLogsTab from './components/dashboard/ActivityLogsTab';
+
+import CommandCenterPage from './governance_module/pages/CommandCenterPage';
+import InvestigationsPage from './governance_module/pages/InvestigationsPage';
+import TrustRiskPage from './governance_module/pages/TrustRiskPage';
+import GovernanceLedgerPage from './governance_module/pages/GovernanceLedgerPage';
+import NetworkAnalyticsPage from './governance_module/pages/NetworkAnalyticsPage';
+
 import './index.css';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('scanner');
-  const [doctorCode, setDoctorCode] = useState('DOC001');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userRole, setUserRole] = useState(null); // 'doctor', 'patient', 'admin'
+  const [userId, setUserId] = useState(null);
+  
+  const [activeTab, setActiveTab] = useState('overview');
 
-  // When a successful scan happens, we can automatically switch to their dashboard
+  const handleLogin = (role, id) => {
+    setUserRole(role);
+    setUserId(id);
+    setIsAuthenticated(true);
+    
+    if (role === 'doctor') setActiveTab('overview');
+    if (role === 'patient') setActiveTab('patient-overview');
+    if (role === 'admin') setActiveTab('command-center');
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setUserRole(null);
+    setUserId(null);
+  };
+
+  // When a successful scan happens, we can automatically switch to overview
   const handleScanSuccess = (data) => {
     if (data && data.doctor_code) {
-      setDoctorCode(data.doctor_code);
-      setActiveTab('dashboard');
+      setUserId(data.doctor_code);
+      setActiveTab('overview');
     }
   };
 
-  return (
-    <>
-      <h1>MedTech Pro</h1>
-      
-      <div className="glass-panel text-center mb-4" style={{ padding: '1rem' }}>
-        <div className="flex justify-between items-center">
-          <div className="flex gap-4">
-            <button 
-              className={`btn ${activeTab === 'scanner' ? '' : 'btn-danger'}`}
-              style={activeTab !== 'scanner' ? { background: 'rgba(255,255,255,0.1)', color: 'var(--text-muted)' } : {}}
-              onClick={() => setActiveTab('scanner')}
-            >
-              NFC Scanner
-            </button>
-            <button 
-              className={`btn ${activeTab === 'dashboard' ? '' : 'btn-danger'}`}
-              style={activeTab !== 'dashboard' ? { background: 'rgba(255,255,255,0.1)', color: 'var(--text-muted)' } : {}}
-              onClick={() => setActiveTab('dashboard')}
-            >
-              Doctor Dashboard
-            </button>
-          </div>
-          
-          <div className="flex items-center gap-4">
-            <span style={{ color: 'var(--text-muted)' }}>Current Doctor:</span>
-            <input 
-              type="text" 
-              value={doctorCode} 
-              onChange={(e) => setDoctorCode(e.target.value)}
-              style={{ width: '120px', margin: 0, padding: '0.5rem' }}
-              placeholder="DOC001"
-            />
-          </div>
-        </div>
-      </div>
+  if (!isAuthenticated) {
+    return <LandingPage onLogin={handleLogin} />;
+  }
 
-      <div style={{ marginTop: '2rem' }}>
-        {activeTab === 'scanner' && <NfcScanner onScanSuccess={handleScanSuccess} />}
-        {activeTab === 'dashboard' && <DoctorDashboard doctorCode={doctorCode} />}
-      </div>
-    </>
+  return (
+    <Layout activeTab={activeTab} setActiveTab={setActiveTab} doctorCode={userId} userRole={userRole} onLogout={handleLogout}>
+      {/* Patient Routes */}
+      {activeTab === 'patient-overview' && <PatientOverview patientId={userId} />}
+      {activeTab === 'patient-records' && <PatientRecords patientId={userId} />}
+      {activeTab === 'patient-vault' && <PatientVault patientId={userId} />}
+      {activeTab === 'patient-family-hub' && <PatientFamilyHub patientId={userId} />}
+      {activeTab === 'patient-access' && <PatientAccess patientId={userId} />}
+      {activeTab === 'patient-analytics' && <PatientAnalytics patientId={userId} />}
+      {activeTab === 'patient-assistant' && <PatientAssistant patientId={userId} />}
+      {activeTab === 'patient-appointments' && <PatientAppointments patientId={userId} />}
+
+      {/* Doctor Routes */}
+      {activeTab === 'scanner' && (
+        <div className="glass-panel" style={{ maxWidth: '800px', margin: '0 auto' }}>
+          <NfcScanner onScanSuccess={handleScanSuccess} />
+        </div>
+      )}
+      {activeTab === 'overview' && <OverviewTab doctorCode={userId} />}
+      {activeTab === 'patients' && <PatientsTab doctorCode={userId} />}
+      {activeTab === 'appointments' && <AppointmentsTab doctorCode={userId} />}
+      {activeTab === 'prescribe' && <PrescribeTab doctorCode={userId} />}
+      {activeTab === 'logs' && <ActivityLogsTab doctorCode={userId} />}
+      
+      {/* Admin Routes */}
+      {activeTab === 'command-center' && <CommandCenterPage />}
+      {activeTab === 'investigations' && <InvestigationsPage />}
+      {activeTab === 'trust-risk' && <TrustRiskPage />}
+      {activeTab === 'governance-ledger' && <GovernanceLedgerPage />}
+      {activeTab === 'network-analytics' && <NetworkAnalyticsPage />}
+    </Layout>
   );
 }
 

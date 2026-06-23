@@ -8,7 +8,7 @@ function ActivityLogsTab({ doctorCode }) {
   const fetchLogs = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`http://${window.location.hostname}:5000/api/doctor/${doctorCode}/activity`);
+      const res = await fetch(`/api/doctor/${doctorCode}/activity`);
       const result = await res.json();
       
       if (!res.ok || !result.success) {

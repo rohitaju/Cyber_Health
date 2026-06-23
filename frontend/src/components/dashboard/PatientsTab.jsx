@@ -36,7 +36,7 @@ function PatientsTab({ doctorCode }) {
   const fetchPatients = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`http://${window.location.hostname}:5000/api/doctor/${doctorCode}/patients`);
+      const res = await fetch(`/api/doctor/${doctorCode}/patients`);
       const result = await res.json();
       if (!res.ok || !result.success) throw new Error(result.message || "Failed to fetch patients");
       setPatients(result.data || []);
@@ -50,7 +50,7 @@ function PatientsTab({ doctorCode }) {
   const fetchPatientReports = async (patientId) => {
     try {
       setFetchingReports(true);
-      const res = await fetch(`http://${window.location.hostname}:5000/api/patient/${patientId}/reports?doctor_code=${doctorCode}`);
+      const res = await fetch(`/api/patient/${patientId}/reports?doctor_code=${doctorCode}`);
       const result = await res.json();
       if (res.ok && result.success) {
         setPastReports(result.data || []);
@@ -100,7 +100,7 @@ function PatientsTab({ doctorCode }) {
     formData.append('doctor_code', doctorCode);
 
     try {
-      const res = await fetch(`http://${window.location.hostname}:5000/api/patient/${selectedPatientId}/upload-report`, {
+      const res = await fetch(`/api/patient/${selectedPatientId}/upload-report`, {
         method: 'POST',
         body: formData
       });
@@ -135,7 +135,7 @@ function PatientsTab({ doctorCode }) {
   const triggerAiChat = async (messageText) => {
     setChatLoading(true);
     try {
-      const res = await fetch(`http://${window.location.hostname}:5000/api/ai/chat`, {
+      const res = await fetch(`/api/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

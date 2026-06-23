@@ -8,14 +8,28 @@ function OverviewTab({ doctorCode }) {
   const fetchDashboard = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`http://${window.location.hostname}:5000/api/doctor/${doctorCode}/dashboard`);
+      const res = await fetch(`/api/doctor/${doctorCode}/dashboard`);
       const result = await res.json();
+      
+      let latestNfc = null;
+      try {
+        const nfcRes = await fetch(`/api/nfc/latest`);
+        const nfcResult = await nfcRes.json();
+        if (nfcRes.ok && nfcResult.success) {
+          latestNfc = nfcResult.data;
+        }
+      } catch (e) {
+        console.error("Failed to fetch latest NFC:", e);
+      }
       
       if (!res.ok || !result.success) {
         throw new Error(result.message || "Failed to fetch dashboard");
       }
       
-      setData(result.data);
+      setData({
+        ...result.data,
+        latest_nfc: latestNfc
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -68,6 +82,26 @@ function OverviewTab({ doctorCode }) {
               </tr>
             </thead>
             <tbody>
+              {data.latest_nfc && (
+                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', background: 'rgba(245, 158, 11, 0.1)' }}>
+                  <td style={{ padding: '1rem' }}>
+                    {data.latest_nfc.patient_id}
+                    <span style={{fontSize: '0.75rem', marginLeft: '8px', color: '#f59e0b', border: '1px solid #f59e0b', padding: '2px 6px', borderRadius: '4px'}}>NFC SCANNED</span>
+                  </td>
+                  <td style={{ padding: '1rem' }}>{new Date(data.latest_nfc.timestamp).toLocaleString()}</td>
+                  <td style={{ padding: '1rem' }}>
+                    <span style={{ 
+                      background: 'rgba(245, 158, 11, 0.2)',
+                      color: '#f59e0b',
+                      padding: '0.25rem 0.75rem', 
+                      borderRadius: '999px',
+                      fontSize: '0.85rem'
+                    }}>
+                      CHECKED_IN
+                    </span>
+                  </td>
+                </tr>
+              )}
               {data.appointments.slice(0, 5).map((apt, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                   <td style={{ padding: '1rem' }}>{apt.patient_id}</td>

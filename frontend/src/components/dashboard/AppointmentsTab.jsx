@@ -8,7 +8,7 @@ function AppointmentsTab({ doctorCode }) {
   const fetchAppointments = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`http://${window.location.hostname}:5000/api/appointments/${doctorCode}`);
+      const res = await fetch(`/api/appointments/${doctorCode}`);
       const result = await res.json();
       
       if (!res.ok || !result.success) {
@@ -25,7 +25,7 @@ function AppointmentsTab({ doctorCode }) {
 
   const updateStatus = async (id, newStatus) => {
     try {
-      const res = await fetch(`http://${window.location.hostname}:5000/api/appointments/update-status`, {
+      const res = await fetch(`/api/appointments/update-status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ appointment_id: id, status: newStatus })

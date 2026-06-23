@@ -1,4 +1,255 @@
 """
 Main FastAPI application for Patient-Sovereign Prescription Intelligence Network.
 Module 2 - Part A: Patient Healthcare Vault Backend.
-\"\"\"\n\nfrom fastapi import FastAPI, Request, status\nfrom fastapi.responses import JSONResponse\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom fastapi.middleware.trustedhost import TrustedHostMiddleware\nfrom contextlib import asynccontextmanager\nimport logging\nfrom typing import Callable\n\nfrom app.config import settings\nfrom app.routes import include_healthcare_routes\nfrom app.dependencies import DatabaseManager\nfrom app.utils.exceptions import (\n    HealthcareException, exception_to_http_exception,\n    PatientNotFound, MedicalRecordNotFound, UnauthorizedAccess\n)\n\n\n# ============================================================================\n# LOGGING SETUP\n# ============================================================================\n\nlogger = logging.getLogger(__name__)\n\nlogging.basicConfig(\n    level=settings.LOG_LEVEL,\n    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'\n)\n\n\n# ============================================================================\n# LIFESPAN MANAGEMENT\n# ============================================================================\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    \"\"\"Manage application lifecycle.\"\"\"\n    # Startup\n    logger.info(\"Starting application...\")\n    DatabaseManager.initialize()\n    logger.info(f\"Database connected to: {settings.DATABASE_URL}\")\n    logger.info(f\"Environment: {settings.ENVIRONMENT}\")\n    \n    yield\n    \n    # Shutdown\n    logger.info(\"Shutting down application...\")\n    await DatabaseManager.close()\n    logger.info(\"Database connection closed\")\n\n\n# ============================================================================\n# FASTAPI APP CREATION\n# ============================================================================\n\napp = FastAPI(\n    title=settings.API_TITLE,\n    description=settings.API_DESCRIPTION,\n    version=settings.API_VERSION,\n    docs_url=\"/docs\",\n    redoc_url=\"/redoc\",\n    openapi_url=\"/openapi.json\",\n    lifespan=lifespan\n)\n\n\n# ============================================================================\n# MIDDLEWARE\n# ============================================================================\n\n# CORS Middleware\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=settings.CORS_ORIGINS,\n    allow_credentials=True,\n    allow_methods=[\"*\"],\n    allow_headers=[\"*\"],\n)\n\n# Trusted Host Middleware\napp.add_middleware(\n    TrustedHostMiddleware,\n    allowed_hosts=settings.CORS_ORIGINS\n)\n\n\n# ============================================================================\n# EXCEPTION HANDLERS\n# ============================================================================\n\n@app.exception_handler(HealthcareException)\nasync def healthcare_exception_handler(\n    request: Request,\n    exc: HealthcareException\n):\n    \"\"\"Handle healthcare-specific exceptions.\"\"\"\n    http_exception = exception_to_http_exception(exc)\n    logger.warning(f\"Healthcare exception: {exc}\")\n    \n    return JSONResponse(\n        status_code=http_exception.status_code,\n        content={\n            \"success\": False,\n            \"message\": http_exception.detail,\n            \"error_code\": type(exc).__name__\n        }\n    )\n\n\n@app.exception_handler(Exception)\nasync def general_exception_handler(\n    request: Request,\n    exc: Exception\n):\n    \"\"\"Handle unexpected exceptions.\"\"\"\n    logger.error(f\"Unexpected error: {exc}\", exc_info=True)\n    \n    return JSONResponse(\n        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,\n        content={\n            \"success\": False,\n            \"message\": \"Internal server error\",\n            \"error_code\": \"INTERNAL_SERVER_ERROR\"\n        }\n    )\n\n\n# ============================================================================\n# MIDDLEWARE FUNCTIONS\n# ============================================================================\n\n@app.middleware(\"http\")\nasync def log_requests(request: Request, call_next: Callable):\n    \"\"\"Log incoming requests and responses.\"\"\"\n    # Log request\n    logger.info(f\"{request.method} {request.url.path}\")\n    \n    # Process request\n    response = await call_next(request)\n    \n    # Log response\n    logger.info(f\"Response status: {response.status_code}\")\n    \n    return response\n\n\n@app.middleware(\"http\")\nasync def add_security_headers(request: Request, call_next: Callable):\n    \"\"\"Add security headers to responses.\"\"\"\n    response = await call_next(request)\n    \n    # Security headers\n    response.headers[\"X-Content-Type-Options\"] = \"nosniff\"\n    response.headers[\"X-Frame-Options\"] = \"DENY\"\n    response.headers[\"X-XSS-Protection\"] = \"1; mode=block\"\n    response.headers[\"Strict-Transport-Security\"] = \"max-age=31536000; includeSubDomains\"\n    response.headers[\"Content-Security-Policy\"] = \"default-src 'self'\"\n    \n    return response\n\n\n# ============================================================================\n# ROUTES REGISTRATION\n# ============================================================================\n\ninclude_healthcare_routes(app)\n\n\n# ============================================================================\n# HEALTH CHECK ENDPOINTS\n# ============================================================================\n\n@app.get(\"/health\", tags=[\"Health\"])\nasync def health_check():\n    \"\"\"Health check endpoint.\"\"\"\n    return {\n        \"status\": \"healthy\",\n        \"app\": settings.APP_NAME,\n        \"version\": settings.APP_VERSION,\n        \"environment\": settings.ENVIRONMENT\n    }\n\n\n@app.get(\"/ready\", tags=[\"Health\"])\nasync def readiness_check():\n    \"\"\"Readiness check endpoint for Kubernetes.\"\"\"\n    try:\n        from app.dependencies import DatabaseManager\n        # Try to get a session to verify DB connection\n        async for _ in DatabaseManager.get_session():\n            pass\n        \n        return {\n            \"status\": \"ready\",\n            \"database\": \"connected\"\n        }\n    except Exception as e:\n        logger.error(f\"Readiness check failed: {e}\")\n        return {\n            \"status\": \"not_ready\",\n            \"database\": \"disconnected\",\n            \"error\": str(e)\n        }, 503\n\n\n# ============================================================================\n# API INFO\n# ============================================================================\n\n@app.get(\"/api/v1\", tags=[\"Info\"])\nasync def api_info():\n    \"\"\"Get API information.\"\"\"\n    return {\n        \"name\": settings.APP_NAME,\n        \"version\": settings.APP_VERSION,\n        \"description\": settings.API_DESCRIPTION,\n        \"documentation\": \"/docs\",\n        \"modules\": {\n            \"module_1\": \"Authentication & Authorization (JWT)\",\n            \"module_2_a\": \"Patient Healthcare Vault (This module)\",\n            \"module_2_b\": \"Document Processing (OCR, AI)\",\n            \"module_3\": \"Healthcare Provider Portal\",\n            \"module_4\": \"Analytics & Insights\"\n        },\n        \"endpoints\": {\n            \"patients\": \"/api/v1/patients\",\n            \"dashboard\": \"/api/v1/dashboard\",\n            \"medical_records\": \"/api/v1/patients/{patient_id}/medical-records\",\n            \"appointments\": \"/api/v1/patients/{patient_id}/appointments\",\n            \"timeline\": \"/api/v1/patients/{patient_id}/timeline\",\n            \"family\": \"/api/v1/patients/{patient_id}/family\",\n            \"vault\": \"/api/v1/patients/{patient_id}/vault\",\n            \"wearable\": \"/api/v1/patients/{patient_id}/wearable\"\n        }\n    }\n\n\n# ============================================================================\n# ENTRY POINT\n# ============================================================================\n\nif __name__ == \"__main__\":\n    import uvicorn\n    \n    uvicorn.run(\n        \"app.main:app\",\n        host=\"0.0.0.0\",\n        port=8000,\n        reload=settings.DEBUG,\n        log_level=settings.LOG_LEVEL.lower()\n    )\n
+"""
+
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from contextlib import asynccontextmanager
+import logging
+from typing import Callable
+
+from app.config import settings
+from app.routes import include_healthcare_routes
+from app.dependencies import DatabaseManager
+from app.utils.exceptions import (
+    HealthcareException, exception_to_http_exception,
+    PatientNotFound, MedicalRecordNotFound, UnauthorizedAccess
+)
+
+
+# ============================================================================
+# LOGGING SETUP
+# ============================================================================
+
+logger = logging.getLogger(__name__)
+
+logging.basicConfig(
+    level=settings.LOG_LEVEL,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+
+
+# ============================================================================
+# LIFESPAN MANAGEMENT
+# ============================================================================
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Manage application lifecycle."""
+    # Startup
+    logger.info("Starting application...")
+    DatabaseManager.initialize()
+    logger.info(f"Database connected to: {settings.DATABASE_URL}")
+    logger.info(f"Environment: {settings.ENVIRONMENT}")
+    
+    yield
+    
+    # Shutdown
+    logger.info("Shutting down application...")
+    await DatabaseManager.close()
+    logger.info("Database connection closed")
+
+
+# ============================================================================
+# FASTAPI APP CREATION
+# ============================================================================
+
+app = FastAPI(
+    title=settings.API_TITLE,
+    description=settings.API_DESCRIPTION,
+    version=settings.API_VERSION,
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
+    lifespan=lifespan
+)
+
+
+# ============================================================================
+# MIDDLEWARE
+# ============================================================================
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Trusted Host Middleware
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=settings.CORS_ORIGINS
+)
+
+
+# ============================================================================
+# EXCEPTION HANDLERS
+# ============================================================================
+
+@app.exception_handler(HealthcareException)
+async def healthcare_exception_handler(
+    request: Request,
+    exc: HealthcareException
+):
+    """Handle healthcare-specific exceptions."""
+    http_exception = exception_to_http_exception(exc)
+    logger.warning(f"Healthcare exception: {exc}")
+    
+    return JSONResponse(
+        status_code=http_exception.status_code,
+        content={
+            "success": False,
+            "message": http_exception.detail,
+            "error_code": type(exc).__name__
+        }
+    )
+
+
+@app.exception_handler(Exception)
+async def general_exception_handler(
+    request: Request,
+    exc: Exception
+):
+    """Handle unexpected exceptions."""
+    logger.error(f"Unexpected error: {exc}", exc_info=True)
+    
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "success": False,
+            "message": "Internal server error",
+            "error_code": "INTERNAL_SERVER_ERROR"
+        }
+    )
+
+
+# ============================================================================
+# MIDDLEWARE FUNCTIONS
+# ============================================================================
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next: Callable):
+    """Log incoming requests and responses."""
+    # Log request
+    logger.info(f"{request.method} {request.url.path}")
+    
+    # Process request
+    response = await call_next(request)
+    
+    # Log response
+    logger.info(f"Response status: {response.status_code}")
+    
+    return response
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: Callable):
+    """Add security headers to responses."""
+    response = await call_next(request)
+    
+    # Security headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Content-Security-Policy"] = "default-src 'self'"
+    
+    return response
+
+
+# ============================================================================
+# ROUTES REGISTRATION
+# ============================================================================
+
+include_healthcare_routes(app)
+
+
+# ============================================================================
+# HEALTH CHECK ENDPOINTS
+# ============================================================================
+
+@app.get("/health", tags=["Health"])
+async def health_check():
+    """Health check endpoint."""
+    return {
+        "status": "healthy",
+        "app": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "environment": settings.ENVIRONMENT
+    }
+
+
+@app.get("/ready", tags=["Health"])
+async def readiness_check():
+    """Readiness check endpoint for Kubernetes."""
+    try:
+        from app.dependencies import DatabaseManager
+        # Try to get a session to verify DB connection
+        async for _ in DatabaseManager.get_session():
+            pass
+        
+        return {
+            "status": "ready",
+            "database": "connected"
+        }
+    except Exception as e:
+        logger.error(f"Readiness check failed: {e}")
+        return {
+            "status": "not_ready",
+            "database": "disconnected",
+            "error": str(e)
+        }, 503
+
+
+# ============================================================================
+# API INFO
+# ============================================================================
+
+@app.get("/api/v1", tags=["Info"])
+async def api_info():
+    """Get API information."""
+    return {
+        "name": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "description": settings.API_DESCRIPTION,
+        "documentation": "/docs",
+        "modules": {
+            "module_1": "Authentication & Authorization (JWT)",
+            "module_2_a": "Patient Healthcare Vault (This module)",
+            "module_2_b": "Document Processing (OCR, AI)",
+            "module_3": "Healthcare Provider Portal",
+            "module_4": "Analytics & Insights"
+        },
+        "endpoints": {
+            "patients": "/api/v1/patients",
+            "dashboard": "/api/v1/dashboard",
+            "medical_records": "/api/v1/patients/{patient_id}/medical-records",
+            "appointments": "/api/v1/patients/{patient_id}/appointments",
+            "timeline": "/api/v1/patients/{patient_id}/timeline",
+            "family": "/api/v1/patients/{patient_id}/family",
+            "vault": "/api/v1/patients/{patient_id}/vault",
+            "wearable": "/api/v1/patients/{patient_id}/wearable"
+        }
+    }
+
+
+# ============================================================================
+# ENTRY POINT
+# ============================================================================
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=settings.DEBUG,
+        log_level=settings.LOG_LEVEL.lower()
+    )

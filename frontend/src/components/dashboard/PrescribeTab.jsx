@@ -32,7 +32,7 @@ function PrescribeTab({ doctorCode }) {
       setLoading(true);
       const allergiesList = formData.allergies ? formData.allergies.split(',').map(a => a.trim()) : [];
       
-      const res = await fetch(`http://${window.location.hostname}:5000/api/clinical/validate`, {
+      const res = await fetch(`/api/clinical/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -64,7 +64,7 @@ function PrescribeTab({ doctorCode }) {
         doctor_confirmed: true
       };
 
-      const res = await fetch(`http://${window.location.hostname}:5000/api/prescription/create`, {
+      const res = await fetch(`/api/prescription/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

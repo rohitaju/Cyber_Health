@@ -20,7 +20,7 @@ function NfcScanner({ onScanSuccess }) {
     setScanResult(null);
 
     try {
-      const res = await fetch(`http://${window.location.hostname}:5000/api/nfc/scan`, {
+      const res = await fetch(`/api/nfc/scan`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"

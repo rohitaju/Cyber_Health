@@ -36,7 +36,7 @@ function AiReviewTab({ doctorCode }) {
     setLoading(true);
 
     try {
-      const res = await fetch(`http://${window.location.hostname}:5000/api/ai/chat`, {
+      const res = await fetch(`/api/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
